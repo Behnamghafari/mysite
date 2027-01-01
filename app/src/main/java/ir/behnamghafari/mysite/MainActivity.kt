@@ -17,6 +17,7 @@ import android.widget.Toast
 import android.view.Gravity
 import android.view.ViewGroup
 import android.graphics.Color
+import android.view.WindowManager
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("site_config", Context.MODE_PRIVATE) }
@@ -24,6 +25,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val configuredUrl = BuildConfig.SITE_URL.trim()
+        if (configuredUrl.isNotEmpty()) {
+            prefs.edit().putString("url", configuredUrl).putBoolean("configured", true).apply()
+        }
         if (prefs.getBoolean("configured", false)) openSite() else setup()
     }
 
@@ -35,25 +41,25 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         layout.addView(TextView(this).apply {
-            text = "راه‌اندازی سایت"; textSize = 24f; gravity = Gravity.CENTER
+            text = "راه‌اندازی سایت"
+            textSize = 24f
+            gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
         }, params())
         val url = EditText(this).apply {
             hint = "آدرس سایت (https://example.com)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(BuildConfig.SITE_URL)
         }
-        val title = EditText(this).apply { hint = "نام نمایشی برنامه" }
         layout.addView(url, params())
-        layout.addView(title, params())
         layout.addView(Button(this).apply {
             text = "ذخیره و ورود"
             setOnClickListener {
                 val address = url.text.toString().trim()
-                val name = title.text.toString().trim()
-                if (!address.startsWith("https://") || name.isBlank()) {
-                    Toast.makeText(this@MainActivity, "آدرس HTTPS و نام برنامه را وارد کنید", Toast.LENGTH_LONG).show()
+                if (!address.matches(Regex("^https://[^\\s]+$"))) {
+                    Toast.makeText(this@MainActivity, "یک آدرس معتبر HTTPS وارد کنید", Toast.LENGTH_LONG).show()
                 } else {
-                    prefs.edit().putString("url", address).putString("title", name).putBoolean("configured", true).apply()
+                    prefs.edit().putString("url", address).putBoolean("configured", true).apply()
                     openSite()
                 }
             }
@@ -63,33 +69,49 @@ class MainActivity : Activity() {
 
     private fun openSite() {
         if (!online()) { offline(); return }
+        val address = prefs.getString("url", BuildConfig.SITE_URL).orEmpty()
+        if (address.isBlank()) { setup(); return }
+        webView?.destroy()
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
             CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
-                override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                override fun onReceivedError(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                    error: android.webkit.WebResourceError
+                ) {
                     if (request.isForMainFrame) offline()
                 }
             }
-            loadUrl(prefs.getString("url", "https://example.com")!!)
         }
         setContentView(webView)
+        webView?.loadUrl(address)
     }
 
     private fun offline() {
         val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24); setBackgroundColor(Color.WHITE)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(24, 24, 24, 24)
+            setBackgroundColor(Color.WHITE)
         }
         layout.addView(TextView(this).apply {
-            text = "اتصال اینترنت برقرار نیست"; textSize = 20f
-            gravity = Gravity.CENTER; setTextColor(Color.DKGRAY)
+            text = "اتصال اینترنت برقرار نیست"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
         }, params())
         layout.addView(Button(this).apply {
             text = "تلاش مجدد"
-            setOnClickListener { if (online()) openSite() else Toast.makeText(this@MainActivity, "اینترنت در دسترس نیست", Toast.LENGTH_SHORT).show() }
+            setOnClickListener {
+                if (online()) openSite()
+                else Toast.makeText(this@MainActivity, "اینترنت در دسترس نیست", Toast.LENGTH_SHORT).show()
+            }
         }, params())
         setContentView(layout)
     }
@@ -101,7 +123,19 @@ class MainActivity : Activity() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun params() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 18 }
+    private fun params() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = 18 }
+
+    override fun onDestroy() {
+        webView?.apply {
+            stopLoading()
+            destroy()
+        }
+        webView = null
+        super.onDestroy()
+    }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {

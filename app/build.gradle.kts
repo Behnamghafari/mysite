@@ -19,6 +19,7 @@ android {
         val customName = providers.gradleProperty("customAppName").orElse("وب‌ساز").get()
         val customUrl = providers.gradleProperty("customSiteUrl").orElse("").get()
         val customIcon = providers.gradleProperty("customIcon").orElse("general").get()
+        val builderApiUrl = providers.gradleProperty("builderApiUrl").orElse("").get()
         val packageSuffix = providers.gradleProperty("customPackageSuffix").orNull
 
         applicationId = if (packageSuffix.isNullOrBlank()) {
@@ -34,6 +35,7 @@ android {
         buildConfigField("String", "DEFAULT_APP_NAME", buildConfigString(customName))
         buildConfigField("String", "DEFAULT_SITE_URL", buildConfigString(customUrl))
         buildConfigField("String", "DEFAULT_ICON_ID", buildConfigString(customIcon))
+        buildConfigField("String", "BUILDER_API_URL", buildConfigString(builderApiUrl))
     }
 
     buildFeatures {

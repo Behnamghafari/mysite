@@ -249,7 +249,8 @@ class MainActivity : Activity() {
                 installApk(apkFile)
             } catch (error: Exception) {
                 runOnUiThread {
-                    statusView.text = "ساخت ناموفق بود: \${error.message ?: "خطای نامشخص"}"
+                    val message = error.message ?: "خطای نامشخص"
+                    statusView.text = "ساخت ناموفق بود: $message"
                     Toast.makeText(this, "ساخت برنامه ناموفق بود.", Toast.LENGTH_LONG).show()
                 }
             } finally {

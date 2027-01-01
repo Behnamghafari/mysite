@@ -1,15 +1,42 @@
 name: Build WebBuilder Release APK
+
 on:
   workflow_dispatch:
+    inputs:
+      build_id:
+        description: "Unique build request ID"
+        required: false
+        type: string
+      app_name:
+        description: "Custom launcher and in-app name"
+        required: false
+        type: string
+      site_url:
+        description: "HTTPS website URL"
+        required: false
+        type: string
+      icon_id:
+        description: "Selected launcher icon"
+        required: false
+        type: choice
+        options: [general, shop, cafe, fashion, beauty, medical, home, education, auto, business, tech, travel, sports]
+      package_suffix:
+        description: "Unique application ID suffix"
+        required: false
+        type: string
   push:
     branches:
       - feature/webview-builder
+      - feature/custom-apk-builder-backend
     paths:
       - '.github/workflows/build-custom-apk.yml'
       - 'app/**'
       - '*.gradle.kts'
+
 permissions:
   contents: read
+  actions: read
+
 jobs:
   build-release:
     runs-on: ubuntu-latest
@@ -21,54 +48,85 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1; }
-          test -n "$STORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD repository secret"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS repository secret"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD repository secret"; exit 1; }
+          test -n "$KEYSTORE" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD"; exit 1; }
+
       - uses: actions/checkout@v4
         with:
-          ref: feature/webview-builder
+          ref: ${{ github.ref }}
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+
       - name: Verify preinstalled Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           test -d "$ANDROID_HOME/platforms/android-35"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          test -x "$ANDROID_HOME/platform-tools/adb"
-          ls -ld "$ANDROID_HOME/platforms/android-35" "$ANDROID_HOME/build-tools/35.0.0"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Restore and validate release signing key
+
+      - name: Restore release signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
-          test -s "$RUNNER_TEMP/release-keystore.jks"
-          keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" -alias "${{ secrets.ANDROID_KEY_ALIAS }}" >/dev/null
+          keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
-      - name: Build signed release APK
+
+      - name: Build signed custom release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:assembleRelease
+          APP_NAME: ${{ inputs.app_name }}
+          SITE_URL: ${{ inputs.site_url }}
+          ICON_ID: ${{ inputs.icon_id }}
+          PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
+        run: |
+          ARGS=()
+          if [ -n "$APP_NAME" ]; then ARGS+=("-PcustomAppName=$APP_NAME"); fi
+          if [ -n "$SITE_URL" ]; then ARGS+=("-PcustomSiteUrl=$SITE_URL"); fi
+          if [ -n "$ICON_ID" ]; then ARGS+=("-PcustomIcon=$ICON_ID"); fi
+          if [ -n "$PACKAGE_SUFFIX" ]; then ARGS+=("-PcustomPackageSuffix=$PACKAGE_SUFFIX"); fi
+          gradle --no-daemon :app:assembleRelease "${ARGS[@]}"
+
       - name: Verify APK signature
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+      - name: Deliver APK to private build request
+        if: ${{ inputs.build_id != '' }}
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          WORKER_URL: ${{ vars.APK_BUILDER_WORKER_URL }}
+          UPLOAD_SECRET: ${{ secrets.APK_BUILDER_UPLOAD_SECRET }}
+        run: |
+          test -n "$WORKER_URL" || { echo "::error::Missing APK_BUILDER_WORKER_URL variable"; exit 1; }
+          test -n "$UPLOAD_SECRET" || { echo "::error::Missing APK_BUILDER_UPLOAD_SECRET secret"; exit 1; }
+          curl --fail --silent --show-error -X PUT \
+            -H "Authorization: Bearer $UPLOAD_SECRET" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@app/build/outputs/apk/release/app-release.apk" \
+            "$WORKER_URL/internal/apk/$BUILD_ID"
+
       - name: Prepare APK artifact
         run: |
           mkdir -p output
           cp app/build/outputs/apk/release/app-release.apk output/websaz-release.apk
-          ls -lh output
+
       - uses: actions/upload-artifact@v4
         with:
           name: websaz-release-apk
           path: output/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1

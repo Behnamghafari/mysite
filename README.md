@@ -24,9 +24,20 @@ The project includes a built-in icon. The GitHub Actions workflow can replace it
 
 ## Release signing
 
-For a stable install/update identity, configure these repository Actions secrets with your own keystore:
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-The workflow decodes that keystore and signs the release APK. Never commit a keystore or passwords to the repository.
+For a stable install/update identity, create a keystore once and keep it safe:
+
+```bash
+keytool -genkeypair -v -keystore mysite-release.jks -alias mysite-release -keyalg RSA -keysize 2048 -validity 10000
+base64 -w 0 mysite-release.jks
+```
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+- `ANDROID_KEYSTORE_BASE64`: the complete one-line Base64 output.
+- `ANDROID_KEYSTORE_PASSWORD`: the keystore password.
+- `ANDROID_KEY_ALIAS`: `mysite-release` (or the alias you chose).
+- `ANDROID_KEY_PASSWORD`: the key password.
+
+Use the same keystore for every update of the same app ID. Never commit a keystore or passwords to the repository.
 
 ## Features
 

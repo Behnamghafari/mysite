@@ -53,7 +53,21 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        selectedIcon = prefs.getString("icon", "general") ?: "general"
+        window.statusBarColor = Color.WHITE
+        window.navigationBarColor = Color.WHITE
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
+        if (!prefs.getBoolean("configured", false) && BuildConfig.DEFAULT_SITE_URL.isNotBlank()) {
+            selectedIcon = BuildConfig.DEFAULT_ICON_ID
+            prefs.edit()
+                .putString("app_title", BuildConfig.DEFAULT_APP_NAME)
+                .putString("url", BuildConfig.DEFAULT_SITE_URL)
+                .putString("icon", selectedIcon)
+                .putBoolean("configured", true)
+                .apply()
+        }
+        selectedIcon = prefs.getString("icon", BuildConfig.DEFAULT_ICON_ID) ?: BuildConfig.DEFAULT_ICON_ID
         applyLauncherIcon(selectedIcon)
         if (prefs.getBoolean("configured", false)) openSite() else setup()
     }
@@ -218,11 +232,6 @@ class MainActivity : Activity() {
             setTextColor(Color.BLACK)
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toolbar.addView(Button(this).apply {
-            text = "تنظیمات"
-            isAllCaps = false
-            setOnClickListener { setup() }
-        })
         root.addView(toolbar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -258,10 +267,6 @@ class MainActivity : Activity() {
                 if (online()) openSite()
                 else Toast.makeText(this@MainActivity, "اینترنت در دسترس نیست", Toast.LENGTH_SHORT).show()
             }
-        }, params())
-        layout.addView(Button(this).apply {
-            text = "تنظیمات"
-            setOnClickListener { setup() }
         }, params())
         setContentView(layout)
     }

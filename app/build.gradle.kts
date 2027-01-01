@@ -3,17 +3,36 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun buildConfigString(value: String): String =
+    "\"\u0024{value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
     namespace = "ir.behnamghafari.mysite"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ir.behnamghafari.mysite"
+        val customName = providers.gradleProperty("customAppName").orElse("وب‌ساز").get()
+        val customUrl = providers.gradleProperty("customSiteUrl").orElse("").get()
+        val customIcon = providers.gradleProperty("customIcon").orElse("general").get()
+        val packageSuffix = providers.gradleProperty("customPackageSuffix").orNull
+
+        applicationId = if (packageSuffix.isNullOrBlank()) {
+            "ir.behnamghafari.mysite"
+        } else {
+            "ir.behnamghafari.generated.$packageSuffix"
+        }
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-        resValue("string", "app_name", "وب‌ساز")
+        resValue("string", "app_name", customName)
+        buildConfigField("String", "DEFAULT_APP_NAME", buildConfigString(customName))
+        buildConfigField("String", "DEFAULT_SITE_URL", buildConfigString(customUrl))
+        buildConfigField("String", "DEFAULT_ICON_ID", buildConfigString(customIcon))
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

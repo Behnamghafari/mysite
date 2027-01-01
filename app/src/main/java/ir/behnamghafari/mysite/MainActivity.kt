@@ -53,6 +53,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        window.statusBarColor = Color.WHITE
+        window.navigationBarColor = Color.WHITE
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         selectedIcon = prefs.getString("icon", "general") ?: "general"
         applyLauncherIcon(selectedIcon)
         if (prefs.getBoolean("configured", false)) openSite() else setup()
@@ -218,11 +224,6 @@ class MainActivity : Activity() {
             setTextColor(Color.BLACK)
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toolbar.addView(Button(this).apply {
-            text = "تنظیمات"
-            isAllCaps = false
-            setOnClickListener { setup() }
-        })
         root.addView(toolbar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -258,10 +259,6 @@ class MainActivity : Activity() {
                 if (online()) openSite()
                 else Toast.makeText(this@MainActivity, "اینترنت در دسترس نیست", Toast.LENGTH_SHORT).show()
             }
-        }, params())
-        layout.addView(Button(this).apply {
-            text = "تنظیمات"
-            setOnClickListener { setup() }
         }, params())
         setContentView(layout)
     }

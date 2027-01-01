@@ -228,6 +228,9 @@ class MainActivity : Activity() {
                     if (pollCode !in 200..299) {
                         throw IOException(pollJson.optString("error", "بررسی وضعیت ساخت ناموفق بود."))
                     }
+                    if (pollJson.optString("status") == "failed") {
+                        throw IOException(pollJson.optString("error", "ساخت APK ناموفق بود."))
+                    }
                     if (pollJson.optString("status") == "complete") {
                         downloadUrl = pollJson.optString("downloadUrl").takeIf { it.isNotBlank() }
                         break

@@ -3,8 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-fun buildConfigString(value: String): String =
-    "\"\u0024{value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+fun buildConfigString(value: String): String {
+    val escaped = value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+    return "\"$escaped\""
+}
 
 android {
     namespace = "ir.behnamghafari.mysite"

@@ -1,16 +1,12 @@
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Content-Type": "application/json; charset=utf-8",
 };
 
 function reply(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: cors });
-}
-
-function validPackagePart(value) {
-  return /^[a-z][a-z0-9_]{1,30}$/.test(value);
 }
 
 function slugify(value) {
@@ -43,6 +39,7 @@ export default {
       if (await env.BUILDS.get("rate:" + ipHash)) return reply({ error: "برای جلوگیری از استفادهٔ بی‌رویه، کمی بعد دوباره تلاش کن." }, 429);
 
       const buildId = crypto.randomUUID();
+      await env.BUILDS.put("build:" + buildId, JSON.stringify({ status: "queued", createdAt: Date.now() }), { expirationTtl: 86400 });
       const packageSuffix = slugify(name) + "_" + buildId.replace(/-/g, "").slice(0, 6);
       const inputs = {
         build_id: buildId,
@@ -59,13 +56,16 @@ export default {
             "Authorization": "Bearer " + env.GITHUB_TOKEN,
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "mysite-apk-builder"
+            "User-Agent": "mysite-apk-builder",
+            "Content-Type": "application/json"
           },
           body: JSON.stringify({ ref: env.GITHUB_REF || "feature/custom-apk-builder-backend", inputs })
         }
       );
-      if (!dispatch.ok) return reply({ error: "شروع فرایند ساخت ناموفق بود.", detail: await dispatch.text() }, 502);
-      await env.BUILDS.put("build:" + buildId, JSON.stringify({ status: "queued", createdAt: Date.now() }), { expirationTtl: 86400 });
+      if (!dispatch.ok) {
+        await env.BUILDS.put("build:" + buildId, JSON.stringify({ status: "failed", error: "GitHub Actions dispatch failed" }), { expirationTtl: 86400 });
+        return reply({ error: "شروع فرایند ساخت ناموفق بود." }, 502);
+      }
       await env.BUILDS.put("rate:" + ipHash, "1", { expirationTtl: 600 });
       return reply({ buildId, status: "queued" }, 202);
     }
@@ -75,6 +75,7 @@ export default {
       const id = match[1];
       const record = await env.BUILDS.get("build:" + id, "json");
       if (!record) return reply({ error: "درخواست ساخت پیدا نشد." }, 404);
+      if (record.status === "failed") return reply({ status: "failed", error: record.error || "ساخت APK ناموفق بود." });
       const apk = await env.APK_BUCKET.head(id + ".apk");
       if (apk) return reply({ status: "complete", downloadUrl: url.origin + "/api/apk/" + id });
       return reply({ status: record.status || "queued" });
@@ -92,6 +93,20 @@ export default {
           "Cache-Control": "private, no-store"
         }
       });
+    }
+
+
+    if (request.method === "PUT" && url.pathname.startsWith("/internal/fail/")) {
+      if (request.headers.get("Authorization") !== "Bearer " + env.UPLOAD_SECRET) return reply({ error: "Unauthorized" }, 401);
+      const id = url.pathname.split("/").pop();
+      if (!/^[a-f0-9-]{36}$/.test(id)) return reply({ error: "Invalid build id" }, 400);
+      const record = await env.BUILDS.get("build:" + id, "json");
+      if (record) {
+        record.status = "failed";
+        record.error = "Build failed. Please try again later.";
+        await env.BUILDS.put("build:" + id, JSON.stringify(record), { expirationTtl: 86400 });
+      }
+      return reply({ ok: true });
     }
 
     if (request.method === "PUT" && url.pathname.startsWith("/internal/apk/")) {

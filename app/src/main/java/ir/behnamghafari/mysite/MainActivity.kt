@@ -1,9 +1,12 @@
 package ir.behnamghafari.mysite
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.PackageInstaller
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -24,6 +27,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("site_config", Context.MODE_PRIVATE) }
@@ -140,8 +149,17 @@ class MainActivity : Activity() {
         }
         layout.addView(grid, params())
 
-        layout.addView(Button(this).apply {
-            text = "ذخیره و ورود به سایت"
+        val buildStatus = TextView(this).apply {
+            text = "با تأیید، APK اختصاصی با نام، آدرس و آیکون انتخابی ساخته می‌شود."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }
+        layout.addView(buildStatus, params())
+
+        val buildButton = Button(this).apply {
+            text = "تأیید و ساخت برنامه"
+            isAllCaps = false
             setOnClickListener {
                 val title = appName.text.toString().trim()
                 val address = url.text.toString().trim()
@@ -153,26 +171,110 @@ class MainActivity : Activity() {
                     url.error = "آدرس معتبر HTTPS وارد کن"
                     return@setOnClickListener
                 }
-                prefs.edit()
-                    .putString("app_title", title)
-                    .putString("url", address)
-                    .putString("icon", selectedIcon)
-                    .putBoolean("configured", true)
-                    .apply()
-                applyLauncherIcon(selectedIcon)
-                openSite()
+                requestCustomBuild(title, address, selectedIcon, buildStatus, this)
             }
-        }, params())
-        layout.addView(Button(this).apply {
-            text = "پاک کردن تنظیمات و شروع دوباره"
-            setOnClickListener {
-                prefs.edit().clear().apply()
-                selectedIcon = "general"
-                applyLauncherIcon(selectedIcon)
-                setup()
-            }
-        }, params())
+        }
+        layout.addView(buildButton, params())
         setContentView(scroll)
+    }
+
+
+    private fun requestCustomBuild(
+        name: String,
+        siteUrl: String,
+        iconId: String,
+        statusView: TextView,
+        buildButton: Button
+    ) {
+        val apiBase = BuildConfig.BUILDER_API_URL.trimEnd('/')
+        if (apiBase.isBlank()) {
+            Toast.makeText(this, "سرویس ساخت هنوز راه‌اندازی نشده است.", Toast.LENGTH_LONG).show()
+            return
+        }
+        buildButton.isEnabled = false
+        statusView.text = "در حال ارسال درخواست ساخت..."
+        Thread {
+            try {
+                val payload = JSONObject()
+                    .put("name", name)
+                    .put("url", siteUrl)
+                    .put("icon", iconId)
+                val create = URL("$apiBase/api/build").openConnection() as HttpURLConnection
+                create.requestMethod = "POST"
+                create.connectTimeout = 20000
+                create.readTimeout = 30000
+                create.doOutput = true
+                create.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                create.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val createCode = create.responseCode
+                val createStream = if (createCode in 200..299) create.inputStream else create.errorStream
+                val createJson = createStream.bufferedReader().use { JSONObject(it.readText()) }
+                create.disconnect()
+                if (createCode !in 200..299) {
+                    throw IOException(createJson.optString("error", "ارسال درخواست ناموفق بود."))
+                }
+                val buildId = createJson.getString("buildId")
+                var downloadUrl: String? = null
+
+                for (attempt in 1..120) {
+                    Thread.sleep(5000)
+                    val poll = URL("$apiBase/api/build/$buildId").openConnection() as HttpURLConnection
+                    poll.connectTimeout = 15000
+                    poll.readTimeout = 20000
+                    val pollCode = poll.responseCode
+                    val pollStream = if (pollCode in 200..299) poll.inputStream else poll.errorStream
+                    val pollJson = pollStream.bufferedReader().use { JSONObject(it.readText()) }
+                    poll.disconnect()
+                    if (pollCode !in 200..299) {
+                        throw IOException(pollJson.optString("error", "بررسی وضعیت ساخت ناموفق بود."))
+                    }
+                    if (pollJson.optString("status") == "complete") {
+                        downloadUrl = pollJson.optString("downloadUrl").takeIf { it.isNotBlank() }
+                        break
+                    }
+                    runOnUiThread { statusView.text = "در حال ساخت APK... ($attempt از ۱۲۰)" }
+                }
+
+                val finalUrl = downloadUrl ?: throw IOException("ساخت APK بیش از حد طول کشید.")
+                runOnUiThread { statusView.text = "ساخت تمام شد؛ در حال دریافت فایل..." }
+                val apkFile = File(cacheDir, "custom-$buildId.apk")
+                URL(finalUrl).openStream().use { input ->
+                    apkFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (apkFile.length() < 100_000) throw IOException("فایل APK دریافتی معتبر نیست.")
+                runOnUiThread { statusView.text = "APK آماده شد؛ پنجره نصب اندروید باز می‌شود." }
+                installApk(apkFile)
+            } catch (error: Exception) {
+                runOnUiThread {
+                    statusView.text = "ساخت ناموفق بود: \${error.message ?: "خطای نامشخص"}"
+                    Toast.makeText(this, "ساخت برنامه ناموفق بود.", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                runOnUiThread { buildButton.isEnabled = true }
+            }
+        }.start()
+    }
+
+    private fun installApk(apkFile: File) {
+        val installer = packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            FileInputStream(apkFile).use { input ->
+                session.openWrite("base.apk", 0, apkFile.length()).use { output ->
+                    input.copyTo(output)
+                    session.fsync(output)
+                }
+            }
+            val callback = Intent("ir.behnamghafari.mysite.INSTALL_STATUS").setPackage(packageName)
+            val pending = PendingIntent.getBroadcast(
+                this,
+                sessionId,
+                callback,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            session.commit(pending.intentSender)
+        }
     }
 
     private fun applyLauncherIcon(iconId: String) {

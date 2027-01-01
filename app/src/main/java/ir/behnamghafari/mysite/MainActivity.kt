@@ -1,13 +1,19 @@
 package ir.behnamghafari.mysite
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -136,13 +142,23 @@ class MainActivity : Activity() {
             text = "ذخیره و ورود به سایت"
             setOnClickListener {
                 val title = appName.text.toString().trim()
-                val address = url.text.toString().trim()
+                val rawAddress = url.text.toString().trim()
                 if (title.isBlank()) {
                     appName.error = "نام برنامه را وارد کن"
                     return@setOnClickListener
                 }
-                if (!address.matches(Regex("^https://[^\\s]+$"))) {
-                    url.error = "آدرس معتبر HTTPS وارد کن"
+                if (rawAddress.isBlank() || rawAddress.any { it.isWhitespace() }) {
+                    url.error = "آدرس سایت را درست وارد کن"
+                    return@setOnClickListener
+                }
+                val address = when {
+                    rawAddress.startsWith("https://", ignoreCase = true) -> rawAddress
+                    rawAddress.startsWith("http://", ignoreCase = true) -> rawAddress
+                    else -> "https://$rawAddress"
+                }
+                val parsedAddress = android.net.Uri.parse(address)
+                if (parsedAddress.host.isNullOrBlank()) {
+                    url.error = "آدرس سایت معتبر نیست"
                     return@setOnClickListener
                 }
                 prefs.edit()
@@ -152,6 +168,7 @@ class MainActivity : Activity() {
                     .putBoolean("configured", true)
                     .apply()
                 applyLauncherIcon(selectedIcon)
+                createHomeScreenShortcut(title, selectedIcon)
                 openSite()
             }
         }, params())
@@ -181,6 +198,36 @@ class MainActivity : Activity() {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 flags
             )
+        }
+    }
+
+    private fun createHomeScreenShortcut(title: String, iconId: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        if (!manager.isRequestPinShortcutSupported) {
+            Toast.makeText(this, "این لانچر از افزودن میانبر پشتیبانی نمی‌کند", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val option = iconOptions.firstOrNull { it.id == iconId } ?: iconOptions.first()
+        val shortcut = ShortcutInfo.Builder(this, "customer_site_shortcut")
+            .setShortLabel(title.take(10))
+            .setLongLabel(title)
+            .setIcon(Icon.createWithResource(this, option.drawable))
+            .setIntent(
+                Intent(this, MainActivity::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+            )
+            .build()
+
+        val accepted = manager.requestPinShortcut(shortcut, null)
+        if (accepted) {
+            Toast.makeText(this, "درخواست افزودن میانبر ارسال شد؛ در صورت نمایش، آن را تأیید کن", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "امکان افزودن میانبر فراهم نشد", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -266,6 +313,16 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
         val current = webView
-        if (current?.canGoBack() == true) current.goBack() else super.onBackPressed()
+        if (current?.canGoBack() == true) {
+            current.goBack()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("خروج از برنامه")
+            .setMessage("آیا می‌خواهی از برنامه خارج شوی؟")
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("خروج") { _, _ -> finish() }
+            .show()
     }
 }

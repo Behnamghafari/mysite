@@ -26,10 +26,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val configuredUrl = BuildConfig.SITE_URL.trim()
-        if (configuredUrl.isNotEmpty()) {
-            prefs.edit().putString("url", configuredUrl).putBoolean("configured", true).apply()
-        }
         if (prefs.getBoolean("configured", false)) openSite() else setup()
     }
 

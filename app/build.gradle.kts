@@ -2,9 +2,11 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
 android {
     namespace = "ir.behnamghafari.mysite"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "ir.behnamghafari.mysite"
         minSdk = 26
@@ -13,6 +15,16 @@ android {
         versionName = "1.0.0"
         resValue("string", "app_name", "وب‌ساز")
     }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    kotlinOptions {
+        jvmTarget = "21"
+    }
+
     signingConfigs {
         create("release") {
             val storeFilePath = System.getenv("ANDROID_KEYSTORE_FILE")
@@ -24,6 +36,7 @@ android {
             }
         }
     }
+
     buildTypes {
         release {
             isMinifyEnabled = false

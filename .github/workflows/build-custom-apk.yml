@@ -125,6 +125,19 @@ jobs:
             --data-binary "@app/build/outputs/apk/release/app-release.apk" \
             "$WORKER_URL/internal/apk/$BUILD_ID"
 
+      - name: Report custom build failure to Worker
+        if: ${{ failure() && inputs.build_id != '' }}
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          WORKER_URL: ${{ vars.APK_BUILDER_WORKER_URL }}
+          UPLOAD_SECRET: ${{ secrets.APK_BUILDER_UPLOAD_SECRET }}
+        run: |
+          if [ -n "$WORKER_URL" ] && [ -n "$UPLOAD_SECRET" ]; then
+            curl --silent --show-error -X PUT \
+              -H "Authorization: Bearer $UPLOAD_SECRET" \
+              "$WORKER_URL/internal/fail/$BUILD_ID" || true
+          fi
+
       - name: Prepare APK artifact
         run: |
           mkdir -p output

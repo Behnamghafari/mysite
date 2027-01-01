@@ -48,6 +48,10 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
       - name: Validate inputs
         env:
           APP_NAME: ${{ inputs.app_name }}
@@ -82,12 +86,15 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          APP_ID: ${{ inputs.app_id }}
+          SITE_URL: ${{ inputs.site_url }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleRelease \
-            -PAPP_NAME="${{ inputs.app_name }}" \
-            -PAPP_ID="${{ inputs.app_id }}" \
-            -PSITE_URL="${{ inputs.site_url }}"
+          gradle --no-daemon :app:assembleRelease \
+            -PAPP_NAME="$APP_NAME" \
+            -PAPP_ID="$APP_ID" \
+            -PSITE_URL="$SITE_URL"
 
       - name: Rename APK
         env:

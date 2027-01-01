@@ -6,6 +6,7 @@ plugins {
 val appName = providers.gradleProperty("APP_NAME").orElse("MySite").get()
 val appId = providers.gradleProperty("APP_ID").orElse("ir.behnamghafari.mysite").get()
 val siteUrl = providers.gradleProperty("SITE_URL").orElse("").get()
+val escapedSiteUrl = siteUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 
 require(appId.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+"))) {
     "APP_ID must be a valid Android application ID"
@@ -22,7 +23,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         resValue("string", "app_name", appName)
-        buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
+        buildConfigField("String", "SITE_URL", "\"$escapedSiteUrl\"")
     }
 
     buildFeatures {

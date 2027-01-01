@@ -86,7 +86,6 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        env:
           APP_NAME: ${{ inputs.app_name }}
           APP_ID: ${{ inputs.app_id }}
           SITE_URL: ${{ inputs.site_url }}
@@ -101,7 +100,7 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk "output/${APP_NAME//[^A-Za-z0-9._-]/_}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/custom-website.apk"
           ls -lh output
 
       - uses: actions/upload-artifact@v4

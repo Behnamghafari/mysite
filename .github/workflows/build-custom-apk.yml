@@ -24,6 +24,10 @@ on:
         description: "Unique application ID suffix"
         required: false
         type: string
+      builder_api_url:
+        description: "Cloudflare Worker API URL for the WebSaz builder app"
+        required: false
+        type: string
   push:
     branches:
       - feature/webview-builder
@@ -90,12 +94,14 @@ jobs:
           SITE_URL: ${{ inputs.site_url }}
           ICON_ID: ${{ inputs.icon_id }}
           PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
+          BUILDER_API_URL: ${{ inputs.builder_api_url }}
         run: |
           ARGS=()
           if [ -n "$APP_NAME" ]; then ARGS+=("-PcustomAppName=$APP_NAME"); fi
           if [ -n "$SITE_URL" ]; then ARGS+=("-PcustomSiteUrl=$SITE_URL"); fi
           if [ -n "$ICON_ID" ]; then ARGS+=("-PcustomIcon=$ICON_ID"); fi
           if [ -n "$PACKAGE_SUFFIX" ]; then ARGS+=("-PcustomPackageSuffix=$PACKAGE_SUFFIX"); fi
+          if [ -n "$BUILDER_API_URL" ]; then ARGS+=("-PbuilderApiUrl=$BUILDER_API_URL"); fi
           gradle --no-daemon :app:assembleRelease "${ARGS[@]}"
 
       - name: Verify APK signature

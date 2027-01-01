@@ -213,20 +213,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 4, 12, 4)
-        }
-        toolbar.addView(TextView(this).apply {
-            text = prefs.getString("app_title", "وب‌ساز")
-            textSize = 18f
-            setTextColor(Color.BLACK)
-            gravity = Gravity.CENTER_VERTICAL
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(toolbar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
         root.addView(webView!!, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -241,12 +227,6 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
             setBackgroundColor(Color.WHITE)
         }
-        layout.addView(TextView(this).apply {
-            text = prefs.getString("app_title", "وب‌ساز")
-            textSize = 24f
-            gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
-        }, params())
         layout.addView(TextView(this).apply {
             text = "اتصال اینترنت برقرار نیست"
             textSize = 18f

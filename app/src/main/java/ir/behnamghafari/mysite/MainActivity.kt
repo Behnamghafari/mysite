@@ -1,72 +1,194 @@
 package ir.behnamghafari.mysite
 
 import android.app.Activity
-import android.os.Bundle
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import android.view.Gravity
-import android.view.ViewGroup
-import android.graphics.Color
-import android.view.WindowManager
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("site_config", Context.MODE_PRIVATE) }
     private var webView: WebView? = null
+    private var selectedIcon = "general"
+
+    private data class IconOption(val id: String, val title: String, val alias: String, val drawable: Int)
+
+    private val iconOptions by lazy {
+        listOf(
+            IconOption("general", "عمومی", "LauncherGeneral", R.drawable.ic_general),
+            IconOption("shop", "فروشگاه", "LauncherShop", R.drawable.ic_shop),
+            IconOption("cafe", "کافه و رستوران", "LauncherCafe", R.drawable.ic_cafe),
+            IconOption("fashion", "پوشاک", "LauncherFashion", R.drawable.ic_fashion),
+            IconOption("beauty", "زیبایی", "LauncherBeauty", R.drawable.ic_beauty),
+            IconOption("medical", "پزشکی", "LauncherMedical", R.drawable.ic_medical),
+            IconOption("home", "املاک و خانه", "LauncherHome", R.drawable.ic_home),
+            IconOption("education", "آموزش", "LauncherEducation", R.drawable.ic_education),
+            IconOption("auto", "خودرو", "LauncherAuto", R.drawable.ic_auto),
+            IconOption("business", "شرکت و خدمات", "LauncherBusiness", R.drawable.ic_business),
+            IconOption("tech", "فناوری", "LauncherTech", R.drawable.ic_tech),
+            IconOption("travel", "سفر و گردشگری", "LauncherTravel", R.drawable.ic_travel),
+            IconOption("sports", "ورزش", "LauncherSports", R.drawable.ic_sports)
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        selectedIcon = prefs.getString("icon", "general") ?: "general"
+        applyLauncherIcon(selectedIcon)
         if (prefs.getBoolean("configured", false)) openSite() else setup()
     }
 
     private fun setup() {
+        val scroll = ScrollView(this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(28, 24, 28, 24)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(28, 28, 28, 28)
             setBackgroundColor(Color.WHITE)
         }
+        scroll.addView(layout)
         layout.addView(TextView(this).apply {
-            text = "راه‌اندازی سایت"
-            textSize = 24f
+            text = "وب‌ساز"
+            textSize = 28f
             gravity = Gravity.CENTER
-            setTextColor(Color.BLACK)
+            setTextColor(Color.rgb(25, 45, 80))
         }, params())
+        layout.addView(TextView(this).apply {
+            text = "نام و آدرس سایت خودت را وارد کن"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }, params())
+
+        val appName = EditText(this).apply {
+            hint = "نام کسب‌وکار یا برنامه"
+            setSingleLine(true)
+            setText(prefs.getString("app_title", ""))
+        }
+        layout.addView(appName, params())
         val url = EditText(this).apply {
             hint = "آدرس سایت (https://example.com)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setText(BuildConfig.SITE_URL)
+            setSingleLine(true)
+            setText(prefs.getString("url", ""))
         }
         layout.addView(url, params())
-        layout.addView(Button(this).apply {
-            text = "ذخیره و ورود"
-            setOnClickListener {
-                val address = url.text.toString().trim()
-                if (!address.matches(Regex("^https://[^\\s]+$"))) {
-                    Toast.makeText(this@MainActivity, "یک آدرس معتبر HTTPS وارد کنید", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putString("url", address).putBoolean("configured", true).apply()
-                    openSite()
+        layout.addView(TextView(this).apply {
+            text = "آیکون متناسب با کسب‌وکارت را انتخاب کن"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+        }, params())
+
+        selectedIcon = prefs.getString("icon", "general") ?: "general"
+        val grid = GridLayout(this).apply { columnCount = 2 }
+        iconOptions.forEach { option ->
+            val button = Button(this).apply {
+                text = if (selectedIcon == option.id) "✓  " + option.title else option.title
+                setCompoundDrawablesWithIntrinsicBounds(option.drawable, 0, 0, 0)
+                isAllCaps = false
+                setOnClickListener {
+                    selectedIcon = option.id
+                    for (i in 0 until grid.childCount) {
+                        val child = grid.getChildAt(i) as Button
+                        val item = iconOptions[i]
+                        child.text = if (item.id == selectedIcon) "✓  " + item.title else item.title
+                    }
                 }
             }
+            val lp = GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(4, 4, 4, 4)
+            }
+            grid.addView(button, lp)
+        }
+        layout.addView(grid, params())
+
+        layout.addView(Button(this).apply {
+            text = "ذخیره و ورود به سایت"
+            setOnClickListener {
+                val title = appName.text.toString().trim()
+                val address = url.text.toString().trim()
+                if (title.isBlank()) {
+                    appName.error = "نام برنامه را وارد کن"
+                    return@setOnClickListener
+                }
+                if (!address.matches(Regex("^https://[^\\s]+$"))) {
+                    url.error = "آدرس معتبر HTTPS وارد کن"
+                    return@setOnClickListener
+                }
+                prefs.edit()
+                    .putString("app_title", title)
+                    .putString("url", address)
+                    .putString("icon", selectedIcon)
+                    .putBoolean("configured", true)
+                    .apply()
+                applyLauncherIcon(selectedIcon)
+                openSite()
+            }
         }, params())
-        setContentView(layout)
+        layout.addView(Button(this).apply {
+            text = "پاک کردن تنظیمات و شروع دوباره"
+            setOnClickListener {
+                prefs.edit().clear().apply()
+                selectedIcon = "general"
+                applyLauncherIcon(selectedIcon)
+                setup()
+            }
+        }, params())
+        setContentView(scroll)
+    }
+
+    private fun applyLauncherIcon(iconId: String) {
+        val chosen = iconOptions.firstOrNull { it.id == iconId } ?: iconOptions.first()
+        val flags = PackageManager.DONT_KILL_APP
+        packageManager.setComponentEnabledSetting(
+            ComponentName(this, packageName + "." + chosen.alias),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            flags
+        )
+        iconOptions.filter { it.id != chosen.id }.forEach { option ->
+            packageManager.setComponentEnabledSetting(
+                ComponentName(this, packageName + "." + option.alias),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                flags
+            )
+        }
     }
 
     private fun openSite() {
-        if (!online()) { offline(); return }
-        val address = prefs.getString("url", BuildConfig.SITE_URL).orEmpty()
-        if (address.isBlank()) { setup(); return }
+        if (!online()) {
+            offline()
+            return
+        }
+        val address = prefs.getString("url", "").orEmpty()
+        if (address.isBlank()) {
+            setup()
+            return
+        }
+        webView?.stopLoading()
         webView?.destroy()
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -76,16 +198,38 @@ class MainActivity : Activity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
-                override fun onReceivedError(
-                    view: WebView,
-                    request: android.webkit.WebResourceRequest,
-                    error: android.webkit.WebResourceError
-                ) {
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) offline()
                 }
             }
         }
-        setContentView(webView)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12, 4, 12, 4)
+        }
+        toolbar.addView(TextView(this).apply {
+            text = prefs.getString("app_title", "وب‌ساز")
+            textSize = 18f
+            setTextColor(Color.BLACK)
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        toolbar.addView(Button(this).apply {
+            text = "تنظیمات"
+            isAllCaps = false
+            setOnClickListener { setup() }
+        })
+        root.addView(toolbar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        root.addView(webView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        setContentView(root)
         webView?.loadUrl(address)
     }
 
@@ -97,8 +241,14 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         layout.addView(TextView(this).apply {
+            text = prefs.getString("app_title", "وب‌ساز")
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.BLACK)
+        }, params())
+        layout.addView(TextView(this).apply {
             text = "اتصال اینترنت برقرار نیست"
-            textSize = 20f
+            textSize = 18f
             gravity = Gravity.CENTER
             setTextColor(Color.DKGRAY)
         }, params())
@@ -108,6 +258,10 @@ class MainActivity : Activity() {
                 if (online()) openSite()
                 else Toast.makeText(this@MainActivity, "اینترنت در دسترس نیست", Toast.LENGTH_SHORT).show()
             }
+        }, params())
+        layout.addView(Button(this).apply {
+            text = "تنظیمات"
+            setOnClickListener { setup() }
         }, params())
         setContentView(layout)
     }
@@ -120,9 +274,8 @@ class MainActivity : Activity() {
     }
 
     private fun params() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = 18 }
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = 14 }
 
     override fun onDestroy() {
         webView?.apply {
